@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Double Pendulum</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Bebas+Neue&display=swap');
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #0a0a0f; --panel: #11111a; --border: #2a2a40;
+    --accent1: #00ffe0; --accent2: #ff3c78; --accent3: #ffe600;
+    --text: #c8c8e0; --dim: #555577;
+  }
+  body { background:var(--bg); color:var(--text); font-family:'Share Tech Mono',monospace;
+    min-height:100vh; display:flex; flex-direction:column; align-items:center; overflow-x:hidden; }
+  header { width:100%; padding:18px 32px 10px; display:flex; align-items:baseline;
+    gap:16px; border-bottom:1px solid var(--border); flex-wrap:wrap; }
+  header h1 { font-family:'Bebas Neue',sans-serif; font-size:2.2rem; letter-spacing:.12em;
+    color:var(--accent1); text-shadow:0 0 18px var(--accent1); }
+  header .sub { font-size:.72rem; color:var(--dim); letter-spacing:.2em; text-transform:uppercase; }
+  .chaos-badge { margin-left:auto; font-size:.65rem; color:var(--accent2);
+    border:1px solid var(--accent2); padding:3px 10px; letter-spacing:.15em;
+    animation:pulse 2.2s ease-in-out infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.35} }
+  .main { display:flex; gap:0; width:100%; max-width:1100px; flex:1;
+    padding:24px 16px; align-items:flex-start; justify-content:center; }
+  canvas { border:1px solid var(--border); background:#07070f; cursor:crosshair;
+    display:block; border-radius:2px; box-shadow:0 0 40px rgba(0,255,224,.06); flex-shrink:0; }
+  .controls { width:210px; flex-shrink:0; display:flex; flex-direction:column; gap:18px; padding-left:22px; }
+  .panel { border:1px solid var(--border); background:var(--panel); padding:14px 16px; }
+  .panel-title { font-size:.65rem; color:var(--accent1); letter-spacing:.2em; text-transform:uppercase;
+    margin-bottom:12px; border-bottom:1px solid var(--border); padding-bottom:6px; }
+  .slider-group { margin-bottom:12px; }
+  .slider-group label { display:flex; justify-content:space-between; font-size:.68rem;
+    color:var(--dim); margin-bottom:5px; letter-spacing:.05em; }
+  .slider-group label span { color:var(--accent3); }
+  input[type=range] { -webkit-appearance:none; width:100%; height:2px;
+    background:var(--border); outline:none; cursor:pointer; }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; width:12px; height:12px;
+    background:var(--accent1); border-radius:50%; box-shadow:0 0 6px var(--accent1); }
+  .btn-row { display:flex; gap:8px; flex-wrap:wrap; }
+  button { font-family:'Share Tech Mono',monospace; font-size:.68rem; letter-spacing:.1em;
+    padding:6px 12px; cursor:pointer; border:1px solid var(--border);
+    background:transparent; color:var(--text); transition:all .15s; }
+  button:hover { border-color:var(--accent1); color:var(--accent1); box-shadow:0 0 8px rgba(0,255,224,.2); }
+  button.danger:hover { border-color:var(--accent2); color:var(--accent2); box-shadow:0 0 8px rgba(255,60,120,.2); }
+  button.active { background:var(--accent1); color:#07070f; border-color:var(--accent1); }
+  .readout { font-size:.62rem; color:var(--dim); line-height:1.8; }
+  .readout .val { color:var(--accent3); }
+  .hint { font-size:.6rem; color:var(--dim); line-height:1.6; margin-top:4px; }
+  .scanline { position:fixed; top:0;left:0;right:0;bottom:0;
+    background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,0,0,.04) 2px,rgba(0,0,0,.04) 4px);
+    pointer-events:none; z-index:999; }
+</style>
+</head>
+<body>
+<div class="scanline"></div>
+<header>
+  <h1>DOUBLE PENDULUM</h1>
+  <span class="sub">chaotic dynamics simulator</span>
+  <span class="chaos-badge">CHAOTIC SYSTEM</span>
+</header>
+<div class="main">
+  <canvas id="c"></canvas>
+  <div class="controls">
+    <div class="panel">
+      <div class="panel-title">Parameters</div>
+      <div class="slider-group"><label>L1 — Arm 1 <span id="l1v">100</span>px</label><input type="range" id="l1" min="20" max="110" value="100"></div>
+      <div class="slider-group"><label>L2 — Arm 2 <span id="l2v">100</span>px</label><input type="range" id="l2" min="20" max="110" value="100"></div>
+      <div class="slider-group"><label>M1 — Mass 1 <span id="m1v">10</span></label><input type="range" id="m1" min="1" max="30" value="10"></div>
+      <div class="slider-group"><label>M2 — Mass 2 <span id="m2v">10</span></label><input type="range" id="m2" min="1" max="30" value="10"></div>
+      <div class="slider-group"><label>Gravity <span id="gv">9.8</span></label><input type="range" id="grav" min="1" max="30" step="0.1" value="9.8"></div>
+      <div class="slider-group"><label>Damping <span id="dampv">0.008</span></label><input type="range" id="damp" min="0" max="0.05" step="0.001" value="0.008"></div>
+      <div class="slider-group"><label>Trail Length <span id="trailv">400</span></label><input type="range" id="trail" min="0" max="2000" step="50" value="400"></div>
+    </div>
+    <div class="panel">
+      <div class="panel-title">Control</div>
+      <div class="btn-row">
+        <button id="pauseBtn">PAUSE</button>
+        <button id="resetBtn" class="danger">RESET</button>
+        <button id="clearBtn">CLEAR</button>
+      </div>
+      <div class="hint" style="margin-top:10px">Drag either bob to reposition. Sliders apply live.</div>
+    </div>
+    <div class="panel">
+      <div class="panel-title">State</div>
+      <div class="readout">
+        θ1: <span class="val" id="r-t1">0.000</span> rad<br>
+        θ2: <span class="val" id="r-t2">0.000</span> rad<br>
+        ω1: <span class="val" id="r-w1">0.000</span> rad/s<br>
+        ω2: <span class="val" id="r-w2">0.000</span> rad/s<br>
+        KE: <span class="val" id="r-ke">0.00</span> J<br>
+        PE: <span class="val" id="r-pe">0.00</span> J<br>
+        E:&nbsp; <span class="val" id="r-e">0.00</span> J
+      </div>
+    </div>
+    <div class="panel">
+      <div class="panel-title">Presets</div>
+      <div class="btn-row">
+        <button onclick="setPreset('chaos')">CHAOS</button>
+        <button onclick="setPreset('gentle')">GENTLE</button>
+        <button onclick="setPreset('heavy')">HEAVY</button>
+        <button onclick="setPreset('long')">LONG</button>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+
+// Canvas: square, pivot dead center. L1+L2 <= 220px so both arms always fit.
+const W = 500, H = 500;
+canvas.width = W; canvas.height = H;
+const OX = W / 2, OY = H / 2;
+
+let state = { theta1: Math.PI * 0.9, theta2: Math.PI * 0.6, omega1: 0, omega2: 0 };
+let params = { L1: 100, L2: 100, M1: 10, M2: 10, G: 9.8, damp: 0.008, trailLen: 400 };
+let trail = [], paused = false, lastTime = null, dragging = null, hueOff = 0;
+
+const sl = {
+  l1: document.getElementById('l1'), l2: document.getElementById('l2'),
+  m1: document.getElementById('m1'), m2: document.getElementById('m2'),
+  grav: document.getElementById('grav'), damp: document.getElementById('damp'),
+  trail: document.getElementById('trail')
+};
+
+function syncSliders() {
+  sl.l1.value=params.L1; document.getElementById('l1v').textContent=params.L1;
+  sl.l2.value=params.L2; document.getElementById('l2v').textContent=params.L2;
+  sl.m1.value=params.M1; document.getElementById('m1v').textContent=params.M1;
+  sl.m2.value=params.M2; document.getElementById('m2v').textContent=params.M2;
+  sl.grav.value=params.G; document.getElementById('gv').textContent=params.G.toFixed(1);
+  sl.damp.value=params.damp; document.getElementById('dampv').textContent=params.damp.toFixed(3);
+  sl.trail.value=params.trailLen; document.getElementById('trailv').textContent=params.trailLen;
+}
+
+const MAX_REACH = 220;
+sl.l1.oninput=()=>{
+  params.L1=+sl.l1.value;
+  if(params.L1+params.L2 > MAX_REACH){ params.L2=MAX_REACH-params.L1; sl.l2.value=params.L2; document.getElementById('l2v').textContent=params.L2; }
+  document.getElementById('l1v').textContent=params.L1; trail=[];
+};
+sl.l2.oninput=()=>{
+  params.L2=+sl.l2.value;
+  if(params.L1+params.L2 > MAX_REACH){ params.L1=MAX_REACH-params.L2; sl.l1.value=params.L1; document.getElementById('l1v').textContent=params.L1; }
+  document.getElementById('l2v').textContent=params.L2; trail=[];
+};
+sl.m1.oninput=()=>{params.M1=+sl.m1.value; document.getElementById('m1v').textContent=params.M1;};
+sl.m2.oninput=()=>{params.M2=+sl.m2.value; document.getElementById('m2v').textContent=params.M2;};
+sl.grav.oninput=()=>{params.G=+sl.grav.value; document.getElementById('gv').textContent=params.G.toFixed(1);};
+sl.damp.oninput=()=>{params.damp=+sl.damp.value; document.getElementById('dampv').textContent=params.damp.toFixed(3);};
+sl.trail.oninput=()=>{params.trailLen=+sl.trail.value; document.getElementById('trailv').textContent=params.trailLen;};
+
+document.getElementById('pauseBtn').onclick=()=>{
+  paused=!paused;
+  document.getElementById('pauseBtn').textContent=paused?'RESUME':'PAUSE';
+  document.getElementById('pauseBtn').classList.toggle('active',paused);
+  if(!paused) lastTime=null;
+};
+document.getElementById('resetBtn').onclick=reset;
+document.getElementById('clearBtn').onclick=()=>{trail=[];};
+
+function reset() {
+  state={theta1:Math.PI*.9,theta2:Math.PI*.6,omega1:0,omega2:0};
+  trail=[]; paused=false; hueOff=0;
+  document.getElementById('pauseBtn').textContent='PAUSE';
+  document.getElementById('pauseBtn').classList.remove('active');
+  lastTime=null;
+}
+
+function setPreset(n) {
+  const p={
+    chaos: {L1:100,L2:100,M1:10,M2:10,G:9.8, damp:0.008, t1:Math.PI*.9, t2:Math.PI*.6},
+    gentle:{L1:90, L2:90, M1:8, M2:8, G:5,   damp:.012, t1:Math.PI*.3, t2:Math.PI*.2},
+    heavy: {L1:80, L2:80, M1:25,M2:25,G:9.8, damp:0.008, t1:Math.PI*.85,t2:Math.PI*.7},
+    long:  {L1:110,L2:110,M1:6, M2:6, G:9.8, damp:0.008, t1:Math.PI*.75,t2:Math.PI*.5},
+  }[n];
+  params.L1=p.L1; params.L2=p.L2; params.M1=p.M1; params.M2=p.M2;
+  params.G=p.G; params.damp=p.damp;
+  state.theta1=p.t1; state.theta2=p.t2; state.omega1=0; state.omega2=0;
+  trail=[]; syncSliders();
+}
+
+// PX_PER_M: visual scale. Physics uses real metre lengths so speed matches real life.
+const PX_PER_M = 200;
+function physL1() { return params.L1 / PX_PER_M; }
+function physL2() { return params.L2 / PX_PER_M; }
+
+// Physics equations of motion (lengths in metres)
+function deriv(t1, t2, w1, w2) {
+  const L1=physL1(), L2=physL2();
+  const {M1,M2,G,damp} = params;
+  const d = 2*M1 + M2 - M2*Math.cos(2*t1-2*t2);
+  const a1 = (-G*(2*M1+M2)*Math.sin(t1)
+    - M2*G*Math.sin(t1-2*t2)
+    - 2*Math.sin(t1-t2)*M2*(w2*w2*L2 + w1*w1*L1*Math.cos(t1-t2)))
+    / (L1*d) - damp*w1;
+  const a2 = (2*Math.sin(t1-t2)*(w1*w1*L1*(M1+M2)
+    + G*(M1+M2)*Math.cos(t1)
+    + w2*w2*L2*M2*Math.cos(t1-t2)))
+    / (L2*d) - damp*w2;
+  return [w1, w2, a1, a2];
+}
+
+function rk4(dt) {
+  const {theta1:t1, theta2:t2, omega1:w1, omega2:w2} = state;
+  const k1 = deriv(t1, t2, w1, w2);
+  const k2 = deriv(t1+dt/2*k1[0], t2+dt/2*k1[1], w1+dt/2*k1[2], w2+dt/2*k1[3]);
+  const k3 = deriv(t1+dt/2*k2[0], t2+dt/2*k2[1], w1+dt/2*k2[2], w2+dt/2*k2[3]);
+  const k4 = deriv(t1+dt*k3[0],   t2+dt*k3[1],   w1+dt*k3[2],   w2+dt*k3[3]);
+  state.theta1 += dt*(k1[0]+2*k2[0]+2*k3[0]+k4[0])/6;
+  state.theta2 += dt*(k1[1]+2*k2[1]+2*k3[1]+k4[1])/6;
+  state.omega1 += dt*(k1[2]+2*k2[2]+2*k3[2]+k4[2])/6;
+  state.omega2 += dt*(k1[3]+2*k2[3]+2*k3[3]+k4[3])/6;
+}
+
+// Compute screen positions of both bobs from pivot
+function bobs() {
+  const {L1, L2} = params;
+  const {theta1, theta2} = state;
+  const x1 = OX + L1 * Math.sin(theta1);
+  const y1 = OY + L1 * Math.cos(theta1);
+  const x2 = x1 + L2 * Math.sin(theta2);
+  const y2 = y1 + L2 * Math.cos(theta2);
+  return {x1, y1, x2, y2};
+}
+
+function energy() {
+  const L1=physL1(), L2=physL2();
+  const {M1,M2,G} = params;
+  const {theta1,theta2,omega1,omega2} = state;
+  const h1 = -L1*Math.cos(theta1);
+  const h2 = h1 - L2*Math.cos(theta2);
+  const v1sq = (L1*omega1)**2;
+  const v2x = L1*omega1*Math.cos(theta1) + L2*omega2*Math.cos(theta2);
+  const v2y = L1*omega1*Math.sin(theta1) + L2*omega2*Math.sin(theta2);
+  const v2sq = v2x**2 + v2y**2;
+  const ke = .5*M1*v1sq + .5*M2*v2sq;
+  const pe = M1*G*h1 + M2*G*h2;
+  return {ke, pe, e: ke+pe};
+}
+
+function draw() {
+  ctx.clearRect(0, 0, W, H);
+
+  // Grid
+  ctx.strokeStyle = 'rgba(42,42,64,.45)'; ctx.lineWidth = 1;
+  for (let x=0; x<W; x+=40) { ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,H); ctx.stroke(); }
+  for (let y=0; y<H; y+=40) { ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(W,y); ctx.stroke(); }
+
+  const {x1,y1,x2,y2} = bobs();
+
+  // Trail
+  if (trail.length > 1) {
+    const len = trail.length;
+    for (let i=1; i<len; i++) {
+      const t = i/len, alpha = t*.9;
+      const hue = (hueOff + t*180) % 360;
+      ctx.strokeStyle = `hsla(${hue},100%,65%,${alpha})`;
+      ctx.lineWidth = t*2.5;
+      ctx.beginPath();
+      ctx.moveTo(trail[i-1][0], trail[i-1][1]);
+      ctx.lineTo(trail[i][0],   trail[i][1]);
+      ctx.stroke();
+    }
+  }
+
+  ctx.lineCap = 'round';
+
+  // Arm 1: pivot → bob1
+  ctx.strokeStyle = '#00ffe0'; ctx.lineWidth = 2.5;
+  ctx.shadowColor = '#00ffe0'; ctx.shadowBlur = 8;
+  ctx.beginPath(); ctx.moveTo(OX, OY); ctx.lineTo(x1, y1); ctx.stroke();
+
+  // Arm 2: bob1 → bob2
+  ctx.strokeStyle = '#ff3c78';
+  ctx.shadowColor = '#ff3c78';
+  ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+  ctx.shadowBlur = 0;
+
+  // Pivot point
+  ctx.fillStyle = '#ffffff';
+  ctx.strokeStyle = '#555577'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.arc(OX, OY, 5, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+  // Pivot crosshair
+  ctx.strokeStyle = '#2a2a40'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(OX-14, OY); ctx.lineTo(OX+14, OY); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(OX, OY-14); ctx.lineTo(OX, OY+14); ctx.stroke();
+
+  // Bob 1 (joint between the two arms)
+  const r1 = 4 + params.M1*.4;
+  ctx.shadowColor = '#00ffe0'; ctx.shadowBlur = 18; ctx.fillStyle = '#00ffe0';
+  ctx.beginPath(); ctx.arc(x1, y1, r1, 0, Math.PI*2); ctx.fill();
+  ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5; ctx.stroke(); ctx.shadowBlur = 0;
+
+  // Bob 2 (free end)
+  const r2 = 4 + params.M2*.4;
+  ctx.shadowColor = '#ff3c78'; ctx.shadowBlur = 18; ctx.fillStyle = '#ff3c78';
+  ctx.beginPath(); ctx.arc(x2, y2, r2, 0, Math.PI*2); ctx.fill();
+  ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5; ctx.stroke(); ctx.shadowBlur = 0;
+
+  // Labels
+  ctx.font = '11px "Share Tech Mono"';
+  ctx.fillStyle = '#00ffe0'; ctx.fillText('B1', x1+r1+4, y1+4);
+  ctx.fillStyle = '#ff3c78'; ctx.fillText('B2', x2+r2+4, y2+4);
+
+  // Update readout
+  const {theta1,theta2,omega1,omega2} = state;
+  const {ke,pe,e} = energy();
+  document.getElementById('r-t1').textContent = theta1.toFixed(3);
+  document.getElementById('r-t2').textContent = theta2.toFixed(3);
+  document.getElementById('r-w1').textContent = omega1.toFixed(3);
+  document.getElementById('r-w2').textContent = omega2.toFixed(3);
+  document.getElementById('r-ke').textContent = ke.toFixed(2);
+  document.getElementById('r-pe').textContent = pe.toFixed(2);
+  document.getElementById('r-e').textContent  = e.toFixed(2);
+}
+
+function loop(ts) {
+  if (!paused) {
+    if (lastTime !== null) {
+      const dt = Math.min((ts - lastTime) / 1000, 0.033);
+      for (let i=0; i<8; i++) rk4(dt/8);
+      hueOff += 0.4;
+      const {x2,y2} = bobs();
+      trail.push([x2, y2]);
+      if (trail.length > params.trailLen) trail.splice(0, trail.length - params.trailLen);
+    }
+    lastTime = ts;
+  }
+  draw();
+  requestAnimationFrame(loop);
+}
+
+function canvasPos(e) {
+  const r = canvas.getBoundingClientRect(), t = e.touches ? e.touches[0] : e;
+  return { x: t.clientX - r.left, y: t.clientY - r.top };
+}
+
+canvas.addEventListener('mousedown', e => {
+  const {x,y} = canvasPos(e), {x1,y1,x2,y2} = bobs();
+  const r1 = 4+params.M1*.4+10, r2 = 4+params.M2*.4+10;
+  if (Math.hypot(x-x2,y-y2) < r2) dragging = 'bob2';
+  else if (Math.hypot(x-x1,y-y1) < r1) dragging = 'bob1';
+});
+canvas.addEventListener('touchstart', e => {
+  e.preventDefault();
+  const {x,y} = canvasPos(e), {x1,y1,x2,y2} = bobs();
+  const r1 = 4+params.M1*.4+16, r2 = 4+params.M2*.4+16;
+  if (Math.hypot(x-x2,y-y2) < r2) dragging = 'bob2';
+  else if (Math.hypot(x-x1,y-y1) < r1) dragging = 'bob1';
+}, {passive:false});
+
+function doMove(e) {
+  if (!dragging) return;
+  e.preventDefault();
+  const {x,y} = canvasPos(e);
+  if (dragging === 'bob1') {
+    state.theta1 = Math.atan2(x - OX, y - OY);
+    state.omega1 = 0;
+  } else {
+    const {x1,y1} = bobs();
+    state.theta2 = Math.atan2(x - x1, y - y1);
+    state.omega2 = 0;
+  }
+  trail = [];
+}
+canvas.addEventListener('mousemove', doMove);
+canvas.addEventListener('touchmove', doMove, {passive:false});
+window.addEventListener('mouseup', () => { dragging = null; });
+window.addEventListener('touchend', () => { dragging = null; });
+
+syncSliders();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
